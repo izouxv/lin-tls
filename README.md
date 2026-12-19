@@ -2,6 +2,19 @@
 
 Package `tls` for Lin 0.16.1. TLS 1.2 and 1.3 clients and servers use OpenSSL 3 memory BIOs over `std.net.TcpStream`. Network addressing follows Lin's IPv4 resolver.
 
+## Current limitations
+
+- **Transport.** The package exposes TLS 1.2 and 1.3 byte streams over IPv4 TCP. IPv6 is unsupported. The HTTPS example sends a raw request and reads one chunk. Applications must handle HTTP framing and read the rest of the response.
+- **Certificates.** Clients verify the server. Mutual TLS (mTLS) is unsupported. Each `Accept` call takes one certificate chain and an unencrypted PEM key. There is no server-side certificate selection by SNI. If OpenSSL cannot find your CA through its default paths, pass an explicit PEM file to `Connect`.
+- **Blocking operations.** The public API has no deadline or cancellation parameter. A stalled peer can keep a handshake or read waiting. Serialize reads, writes and close calls, including calls through copies of the same stream. A single read returns at most 16 KiB.
+- **Shutdown.** `Close()` attempts to send `close_notify` and releases the socket without waiting for the peer's reply. A successful write alone does not confirm that the peer processed the data.
+
+### Verification and availability
+
+The [loopback tests](tests/interop.py) passed on Apple Silicon macOS and Linux ARM64 and x86_64 with both TLS versions and both connection roles. Windows x64 builds passed cross-compilation. Native Windows execution remains unverified.
+
+The package has not been published to the Lin registry. This repository does not yet include a license file.
+
 ## Runtime dependencies
 
 | Target | OpenSSL 3 shared libraries |
