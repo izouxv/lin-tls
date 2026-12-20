@@ -2,14 +2,47 @@
 
 **Experimental** · Lin 0.16.1 · OpenSSL 3
 
-The `tls` package provides TLS 1.2 and 1.3 client and server streams over IPv4 TCP. It connects OpenSSL memory BIOs to Lin's `std.net.TcpStream`. For HTTP/2 and gRPC, use [lin-grpc](https://github.com/izouxv/lin-grpc) on its own.
+The `tls` package provides TLS 1.2 and 1.3 client and server streams over IPv4 TCP. It connects OpenSSL memory BIOs to Lin's `std.net.TcpStream`. For HTTP/2 and gRPC, [lin-grpc](https://github.com/izouxv/lin-grpc) depends on this package.
 
 ## Installation
 
-Once [Lin Packages](https://github.com/linlang-dev/packages) lists `izouxv/lin-tls`, run this in your project.
+For a fresh project with Lin 0.16.1, install the [runtime dependencies](#runtime-dependencies) and run these commands in a POSIX shell.
 
 ```sh
-lin add izouxv/lin-tls --as tls
+(
+set -e
+mkdir lin-tls-demo
+cd lin-tls-demo
+cat > lin.toml <<'TOML'
+[package]
+name = "demo"
+version = "0.1.0"
+entry = "main.lin"
+
+[dependencies]
+tls = { git = "https://github.com/izouxv/lin-tls.git", tag = "0.1.1" }
+TOML
+cat > main.lin <<'LIN'
+import tls
+
+pub fun Main() {
+    match tls.Connect("example.com", 443, "", ["http/1.1"]) {
+        .Ok(conn) => {
+            Println(conn.NegotiatedProtocol())
+            conn.Close()
+        }
+        .Err(e) => Println(e)
+    }
+}
+LIN
+lin run main.lin
+)
+```
+
+The example requires internet access and an OpenSSL trust store. For an existing project, use the following command instead of the Git dependency. Once [Lin Packages](https://github.com/linlang-dev/packages) lists `izouxv/lin-tls` 0.1.1, run this in your project.
+
+```sh
+lin add izouxv/lin-tls --as tls --version 0.1.1
 ```
 
 The alias preserves `import tls` in the examples below.
@@ -27,8 +60,8 @@ These limits describe the Lin API. OpenSSL itself offers additional capabilities
 - **HTTPS and networking.** IPv6 is unsupported. The HTTPS example sends a raw HTTP/1.1 request and reads one chunk. Applications must parse HTTP framing and read the remaining response.
 - **Certificates and trust.** No mutual TLS, encrypted private keys or server certificate selection by SNI. OpenSSL's default CA paths may differ from the OS trust store. The API exposes no custom verification callback, CRL configuration or OCSP status checks.
 - **TLS configuration.** Each connection creates its own OpenSSL context. The API exposes no cipher suite selection, session cache or resumption controls, or TLS 1.3 early data (0-RTT).
-- **Blocking I/O.** Handshakes and reads can wait indefinitely. There are no public deadlines or cancellation controls. Serialize reads, writes and closes across all copies of a stream. A single read returns at most 16 KiB.
-- **Disconnects.** On macOS and Linux this package uses Lin 0.16.1's TCP sender without the per-write `MSG_NOSIGNAL` protection used in lin-grpc. Writing after a peer disconnects can raise `SIGPIPE`.
+- **Blocking I/O.** Connect, Accept and Read can wait indefinitely. ConnectUntil limits client handshake I/O only. There is no cancellation API. Serialize reads, writes and closes across all copies of a stream. A single read returns at most 16 KiB.
+- **Disconnects.** [SendTCP](tls/send.lin) uses per-write `MSG_NOSIGNAL` on macOS and Linux. It relies on Lin 0.16.1 socket field offsets and netpoll functions. Recheck these when upgrading Lin. Windows uses the standard sender.
 - **Shutdown.** `Close()` attempts to send `close_notify` and releases the socket without waiting for the peer's reply. A successful write alone does not confirm that the peer processed the data.
 
 ### Verification and availability
@@ -71,6 +104,12 @@ fun Fetch() -> String ! String {
 - Both return `tls.Stream ! String`. Pass an empty list to disable ALPN. If both sides offer protocols, the server selects its first match or rejects the handshake. `NegotiatedProtocol()` returns the selected name or `""`.
 - Serialize operations on each stream. `Write(data)` sends the complete binary string or reports an error. `Read(max)` returns up to 16 KiB per call. With positive `max`, an empty result means TLS close_notify. Abrupt TCP EOF is an error.
 - Always call `Close()`. It attempts close_notify and releases the connection. Copies share the same state.
+
+## Low-level transport for HTTP/2
+
+- `ConnectUntil(host, port, caFile, alpn, deadline)` takes an absolute `std.time.NowNanos()` deadline or zero. After DNS and TCP connect, the remaining time sets per-operation handshake timeouts. These are cleared on success. This is not a hard total deadline.
+- In record mode, one reader may borrow `stream.Transport()` for TCP receives only. Never close the borrowed socket. Forward ciphertext in chunks of at most 16 KiB, in order, to a single owner that calls `stream.DecodeRecords(packet)`, `stream.Write`, `stream.ReceivedClose()` and `stream.Close()` serially. Start with an empty packet to drain buffered records. Do not mix this mode with `stream.Read`. Check `ReceivedClose()` for close_notify after processing returned data.
+- `tls.SendTCP(tcp, bytes)` writes raw TCP bytes and can return a partial count. Never send application data directly to a TLS socket.
 
 ## Tests
 
