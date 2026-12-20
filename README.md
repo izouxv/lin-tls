@@ -1,19 +1,38 @@
 # lin-tls
 
-Package `tls` for Lin 0.16.1. TLS 1.2 and 1.3 clients and servers use OpenSSL 3 memory BIOs over `std.net.TcpStream`. Network addressing follows Lin's IPv4 resolver.
+**Experimental** · Lin 0.16.1 · OpenSSL 3
+
+The `tls` package provides TLS 1.2 and 1.3 client and server streams over IPv4 TCP. It connects OpenSSL memory BIOs to Lin's `std.net.TcpStream`. For HTTP/2 and gRPC, use [lin-grpc](https://github.com/izouxv/lin-grpc) on its own. Both repositories use the package name `tls`.
+
+## Supported features
+
+- `Connect` verifies the certificate chain and DNS name or IPv4 address. DNS names also enable client SNI. Supply a PEM CA file or use OpenSSL's default trust paths.
+- `Accept` takes ownership of an accepted TCP connection and uses a PEM certificate chain and matching unencrypted key.
+- Both roles support ALPN, negotiated protocol lookup, binary reads and writes, and TLS shutdown. See [Usage](#usage) for connection ownership and EOF handling.
 
 ## Current limitations
 
-- **Transport.** The package exposes TLS 1.2 and 1.3 byte streams over IPv4 TCP. IPv6 is unsupported. The HTTPS example sends a raw request and reads one chunk. Applications must handle HTTP framing and read the rest of the response.
-- **Certificates.** Clients verify the server. Mutual TLS (mTLS) is unsupported. Each `Accept` call takes one certificate chain and an unencrypted PEM key. There is no server-side certificate selection by SNI. If OpenSSL cannot find your CA through its default paths, pass an explicit PEM file to `Connect`.
-- **Blocking operations.** The public API has no deadline or cancellation parameter. A stalled peer can keep a handshake or read waiting. Serialize reads, writes and close calls, including calls through copies of the same stream. A single read returns at most 16 KiB.
+These limits describe the Lin API. OpenSSL itself offers additional capabilities.
+
+- **HTTPS and networking.** IPv6 is unsupported. The HTTPS example sends a raw HTTP/1.1 request and reads one chunk. Applications must parse HTTP framing and read the remaining response.
+- **Certificates and trust.** No mutual TLS, encrypted private keys or server certificate selection by SNI. OpenSSL's default CA paths may differ from the OS trust store. The API exposes no custom verification callback, CRL configuration or OCSP status checks.
+- **TLS configuration.** Each connection creates its own OpenSSL context. The API exposes no cipher suite selection, session cache or resumption controls, or TLS 1.3 early data (0-RTT).
+- **Blocking I/O.** Handshakes and reads can wait indefinitely. There are no public deadlines or cancellation controls. Serialize reads, writes and closes across all copies of a stream. A single read returns at most 16 KiB.
+- **Disconnects.** On macOS and Linux this package uses Lin 0.16.1's TCP sender without the per-write `MSG_NOSIGNAL` protection used in lin-grpc. Writing after a peer disconnects can raise `SIGPIPE`.
 - **Shutdown.** `Close()` attempts to send `close_notify` and releases the socket without waiting for the peer's reply. A successful write alone does not confirm that the peer processed the data.
 
 ### Verification and availability
 
-The [loopback tests](tests/interop.py) passed on Apple Silicon macOS and Linux ARM64 and x86_64 with both TLS versions and both connection roles. Windows x64 builds passed cross-compilation. Native Windows execution remains unverified.
+The [loopback suite](tests/interop.py) uses Python's TLS implementation as the peer. It covers certificate and identity failures, SNI, ALPN, binary data across records and shutdown.
 
-The package has not been published to the Lin registry. This repository does not yet include a license file.
+| Platform | Lin client | Lin server |
+| --- | --- | --- |
+| macOS Apple Silicon | TLS 1.2 and 1.3 passed | TLS 1.2 and 1.3 passed |
+| Linux ARM64 | TLS 1.2 and 1.3 passed | TLS 1.2 and 1.3 passed |
+| Linux x86_64 | TLS 1.2 and 1.3 passed | TLS 1.2 and 1.3 passed |
+| Windows x64 | Cross-compiled only | Cross-compiled only |
+
+Native Windows execution remains unverified. The package has not been published to the Lin registry. This repository has no project license file.
 
 ## Runtime dependencies
 
