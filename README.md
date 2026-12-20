@@ -6,6 +6,8 @@ The `tls` package provides TLS 1.2 and 1.3 client and server streams over IPv4 T
 
 ## Installation
 
+Version 0.1.2 uses [generated FFI bindings](#regenerating-the-ffi). The Git example uses the published 0.1.1 tag until 0.1.2 is released.
+
 For a fresh project with Lin 0.16.1, install the [runtime dependencies](#runtime-dependencies) and run these commands in a POSIX shell.
 
 ```sh
@@ -39,10 +41,10 @@ lin run main.lin
 )
 ```
 
-The example requires internet access and an OpenSSL trust store. For an existing project, use the following command instead of the Git dependency. Once [Lin Packages](https://github.com/linlang-dev/packages) lists `izouxv/lin-tls` 0.1.1, run this in your project.
+The example requires internet access and an OpenSSL trust store. For an existing project, use the following command instead of the Git dependency. Once [Lin Packages](https://github.com/linlang-dev/packages) lists `izouxv/lin-tls` 0.1.2, run this in your project.
 
 ```sh
-lin add izouxv/lin-tls --as tls --version 0.1.1
+lin add izouxv/lin-tls --as tls --version 0.1.2
 ```
 
 The alias preserves `import tls` in the examples below.
@@ -75,7 +77,29 @@ The [loopback suite](tests/interop.py) uses Python's TLS implementation as the p
 | Linux x86_64 | TLS 1.2 and 1.3 passed | TLS 1.2 and 1.3 passed |
 | Windows x64 | Cross-compiled only | Cross-compiled only |
 
-Native Windows execution remains unverified. This repository has no project license file.
+The 0.1.2 run covered macOS and Linux ARM64. Linux x86_64 was cross-compiled for this version and its runtime results above are from earlier builds. Native Windows execution remains unverified. This repository has no project license file.
+
+## Regenerating the FFI
+
+The generator reads `openssl/ssl.h` and `openssl/err.h` for 38 functions. For the five Unix entry points in [system.lin](tls/system.lin), it extracts declarations **only** from `$LIN_HOME/std/net/net.lin` and gives bindgen a temporary C header. No runtime source checkout is needed. The two netpoll symbols still depend on Lin 0.16.1.
+
+Only maintainers changing the bindings need [bindgen 0.1.0](https://github.com/lin-community/bindgen/tree/0.1.0), Clang, Python 3.9+ and the development headers. Applications use the checked-in files. Bindgen's static mode emits private `@Extern` declarations here. The native libraries still load dynamically.
+
+The following commands reproduce the check on Apple Silicon with Lin 0.16.1, Apple Clang 21 and OpenSSL 3.6.3. Run from the repository root with `LIN_HOME` set to the Lin installation. Header versions can affect the generated parameter names.
+
+```sh
+(
+set -e
+tmp=$(mktemp -d)
+git clone --depth 1 --branch 0.1.0 https://github.com/lin-community/bindgen.git "$tmp/bindgen"
+test "$(git -C "$tmp/bindgen" rev-parse HEAD)" = "197197e0c614f690eaff3c72eddf700e9966c540"
+export BINDGEN="$tmp/bindgen-cli"
+(cd "$tmp/bindgen" && lin build cmd/bindgen -o "$BINDGEN")
+python3 tools/generate_ffi.py --include "$(brew --prefix openssl@3)/include" --check
+)
+```
+
+Remove `--check` to regenerate the macOS, Linux and Windows bindings together. Review the diff and rerun the interop tests before committing.
 
 ## Runtime dependencies
 
