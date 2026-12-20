@@ -2,7 +2,17 @@
 
 **Experimental** · Lin 0.16.1 · OpenSSL 3
 
-The `tls` package provides TLS 1.2 and 1.3 client and server streams over IPv4 TCP. It connects OpenSSL memory BIOs to Lin's `std.net.TcpStream`. For HTTP/2 and gRPC, use [lin-grpc](https://github.com/izouxv/lin-grpc) on its own. Both repositories use the package name `tls`.
+The `tls` package provides TLS 1.2 and 1.3 client and server streams over IPv4 TCP. It connects OpenSSL memory BIOs to Lin's `std.net.TcpStream`. For HTTP/2 and gRPC, use [lin-grpc](https://github.com/izouxv/lin-grpc) on its own.
+
+## Installation
+
+Once [Lin Packages](https://github.com/linlang-dev/packages) lists `izouxv/lin-tls`, run this in your project.
+
+```sh
+lin add izouxv/lin-tls --as tls
+```
+
+The alias preserves `import tls` in the examples below.
 
 ## Supported features
 
@@ -32,7 +42,7 @@ The [loopback suite](tests/interop.py) uses Python's TLS implementation as the p
 | Linux x86_64 | TLS 1.2 and 1.3 passed | TLS 1.2 and 1.3 passed |
 | Windows x64 | Cross-compiled only | Cross-compiled only |
 
-Native Windows execution remains unverified. The package has not been published to the Lin registry. This repository has no project license file.
+Native Windows execution remains unverified. This repository has no project license file.
 
 ## Runtime dependencies
 
