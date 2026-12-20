@@ -6,7 +6,7 @@ The `tls` package provides TLS 1.2 and 1.3 client and server streams over IPv4 T
 
 ## Installation
 
-Version 0.1.2 uses [generated FFI bindings](#regenerating-the-ffi). The Git example uses the published 0.1.1 tag until 0.1.2 is released.
+Version 0.1.2 uses [generated FFI bindings](#regenerating-the-ffi).
 
 For a fresh project with Lin 0.16.1, install the [runtime dependencies](#runtime-dependencies) and run these commands in a POSIX shell.
 
@@ -22,7 +22,7 @@ version = "0.1.0"
 entry = "main.lin"
 
 [dependencies]
-tls = { git = "https://github.com/izouxv/lin-tls.git", tag = "0.1.1" }
+tls = { git = "https://github.com/izouxv/lin-tls.git", tag = "0.1.2" }
 TOML
 cat > main.lin <<'LIN'
 import tls
